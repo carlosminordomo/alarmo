@@ -10,10 +10,11 @@ This is Minordomo's fork of [Alarmo](https://github.com/nielsfaber/alarmo), base
 - **Wrong codes are held back per user**, at the keypad too, and fire `alarmo_wrong_codes` and `too_many_attempts` events.
 - **`allow_open` applies only while arming.** A sensor open while the alarm is armed triggers it, also after a restart.
 - **Force arming bypasses only what was not ready when it was requested**, and `allow_open` wins over the bypass.
+- **An arming cut by a restart or a reload keeps its first state and its force.** A change of mode refused at the end of its resumed exit delay goes back to its first mode, not to disarmed, and force covers what it covered at the request, never more.
 - **MQTT commands run with no Home Assistant user as their context.**
 
 Files changed, each with a notice at its top where the format takes one:
-`__init__.py`, `alarm_control_panel.py`, `code_guard.py` (added), `const.py`, `event.py`, `mqtt.py`, `sensors.py`, `store.py`, `websockets.py`, `manifest.json` (version), `frontend/src/types.ts`, `frontend/src/views/codes/user-editor-card.ts`, `frontend/rollup.config.js`, `frontend/dist/alarm-panel.js` (built), `frontend/localize/languages/en.json` and `es.json` (texts for the above), and under `tests/`: `README.md`, `test_basic_features.py`, `test_startup_sensor_evaluation.py`, `test_force_arming.py`, `test_keypad_codes.py` and `test_user_management.py` (the last three added).
+`__init__.py`, `alarm_control_panel.py`, `code_guard.py` (added), `const.py`, `event.py`, `mqtt.py`, `sensors.py`, `store.py`, `websockets.py`, `manifest.json` (version), `frontend/src/types.ts`, `frontend/src/views/codes/user-editor-card.ts`, `frontend/rollup.config.js`, `frontend/dist/alarm-panel.js` (built), `frontend/localize/languages/en.json` and `es.json` (texts for the above), and under `tests/`: `README.md`, `test_basic_features.py`, `test_startup_sensor_evaluation.py`, `test_force_arming.py`, `test_keypad_codes.py`, `test_user_management.py` and `test_restart_change_of_mode.py` (the last four added).
 
 This is an alarm system integration for Home Assistant. It provides a user interface for setting up your own alarm system completely from the browser.
 

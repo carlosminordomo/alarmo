@@ -64,7 +64,7 @@ OR to run a single test in a file:
 | `test_force_watches_door_open_at_request_and_closed_at_end` | A door open at the request but closed at the end of the exit delay is watched |
 | `test_force_does_not_bypass_allow_open_motion` | Force never bypasses an open allow_open motion sensor: ignored until it clears, then triggers |
 | `test_force_fails_when_sensor_ready_at_request_is_not_at_end` | A sensor ready at the request but not at the end of the exit delay fails arming, as without force |
-| `test_restart_while_arming_ends_as_without_force` | A restart during the exit delay ends it as without force: a still-open door fails arming, back to disarmed |
+| `test_restart_while_arming_with_no_force_saved_ends_as_without_force` | An arming restored with no force saved ends as without force: a still-open door fails arming, back to disarmed |
 | `test_restart_while_arming_still_needs_the_code_to_disarm` | An arming restored after a restart still needs the code to disarm |
 | `test_restart_while_armed_keeps_door_bypassed_by_force` | A door bypassed by force stays bypassed after a restart while armed |
 | `test_force_does_not_cover_motion_only_detecting_at_request` | Motion detecting at the request but allowed in the exit delay is not forced: watched once clear, fails arming if still detecting |
@@ -72,6 +72,17 @@ OR to run a single test in a file:
 | `test_rearm_after_trigger_does_not_force_the_intrusion` | Re-arming after the trigger time does not bypass the sensor that triggered |
 | `test_auto_bypass_still_applies_at_end_of_exit_delay` | auto_bypass bypasses a door opened during the exit delay, force or not |
 | `test_auto_bypass_does_not_bypass_allow_open_motion` | allow_open wins over auto_bypass for an open motion sensor |
+
+### **Restart During a Change of Mode** (`test_restart_change_of_mode.py`)
+
+| Test Function | Feature Tested |
+|---------------|----------------|
+| `test_an_arming_is_saved_with_the_state_it_began_in_and_what_force_covers` | While arming, the state it began in and the sensors force covers are saved for a restart |
+| `test_force_cut_by_a_reload_still_arms_past_the_window_it_covered` | Force asked before a reload still covers the window it covered at the request |
+| `test_force_cut_by_a_reload_covers_no_door_opened_while_leaving` | Force is not taken again as the arming resumes: a door opened since fails arming |
+| `test_a_change_of_mode_cut_by_a_reload_and_refused_goes_back_to_night` | A change of mode resumed after a reload and refused at its end goes back to its first mode, not to disarmed |
+| `test_force_restored_after_a_restart_arms_past_the_window_it_covered` | An arming restored after a restart with its force arms past the window it covered |
+| `test_a_change_of_mode_restored_after_a_restart_and_refused_goes_back_to_night` | A change of mode restored after a restart and refused goes back to its first mode |
 
 ### **Environmental Sensors** (`test_environmental_sensors.py`)
 

@@ -213,16 +213,15 @@ async def test_force_fails_when_sensor_ready_at_request_is_not_at_end(
 
 
 @pytest.mark.asyncio
-async def test_restart_while_arming_ends_as_without_force(
+async def test_restart_while_arming_with_no_force_saved_ends_as_without_force(
     hass: Any, enable_custom_integrations: Any
 ) -> None:
-    """A restart during the exit delay ends it as without force, back to disarmed.
+    """An arming restored with no force saved ends as without force, back to disarmed.
 
-    Force is only kept in memory while arming, so a restart forgets it, as it
-    always did: the exit delay starts again and a door still open at its end
-    fails arming with alarmo_failed_to_arm, instead of leaving the alarm stuck
-    in arming. Nothing is left unwatched that was not confirmed after the
-    restart.
+    As one saved before the fork kept force across a restart: the exit delay
+    starts again and a door still open at its end fails arming with
+    alarmo_failed_to_arm, instead of leaving the alarm stuck in arming. An
+    arming saved with its force keeps it (test_restart_change_of_mode.py).
     """
     storage, entry = await _setup(
         hass, [SensorFactory.create_door_sensor(entity_id=DOOR)]
