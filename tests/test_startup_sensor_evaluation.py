@@ -439,10 +439,17 @@ async def test_sensor_transition_from_unknown_to_closed_does_not_trigger(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("entity_id", "create_sensor"),
+    ("entity_id", "create_sensor", "at_once"),
     [
-        (GENERIC_DOOR_SENSOR, SensorFactory.create_door_sensor),
-        (GENERIC_MOTION_SENSOR, SensorFactory.create_motion_sensor),
+        pytest.param(
+            GENERIC_DOOR_SENSOR, SensorFactory.create_door_sensor, True, id="door"
+        ),
+        pytest.param(
+            GENERIC_MOTION_SENSOR,
+            SensorFactory.create_motion_sensor,
+            False,
+            id="motion",
+        ),
     ],
 )
 async def test_sensor_unknown_to_open_with_allow_open_while_armed_triggers(
@@ -450,12 +457,15 @@ async def test_sensor_unknown_to_open_with_allow_open_while_armed_triggers(
     enable_custom_integrations: Any,
     entity_id: str,
     create_sensor: Any,
+    at_once: bool,
 ) -> None:
-    """Test that unknown to open triggers while armed, even with allow_open.
+    """Test that unknown to open triggers while armed, motion once it clears.
 
     Scenario: Door or motion sensor with allow_open=True, HA restarts with the
     alarm armed. Sensor was unknown on restart, then recovers to open.
-    Expected: Alarm triggers (allow_open only applies while arming).
+    Expected: A door triggers (allow_open only applies while arming). A motion
+    sensor whose first state as Alarmo starts is detecting is ignored until it
+    clears, as at arming, then triggers.
     """
     area = AreaFactory.create_area(area_id="area_1", name="Test Area 1")
     sensor_config = create_sensor(
@@ -498,6 +508,11 @@ async def test_sensor_unknown_to_open_with_allow_open_while_armed_triggers(
         hass.states.async_set(entity_id, "on")
         await hass.async_block_till_done()
         await advance_time(hass, 1)
+
+        if not at_once:
+            # Motion detecting as Alarmo starts waits until it clears
+            assert_alarm_state(hass, ALARM_ENTITY, "armed_away")
+            await _clears_and_detects_again(hass, entity_id)
 
         # Alarm should trigger (allow_open does not apply once armed)
         assert_alarm_state(hass, ALARM_ENTITY, "triggered")
@@ -910,10 +925,17 @@ async def test_sensor_closed_on_startup_no_trigger(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("entity_id", "create_sensor"),
+    ("entity_id", "create_sensor", "at_once"),
     [
-        (GENERIC_DOOR_SENSOR, SensorFactory.create_door_sensor),
-        (GENERIC_MOTION_SENSOR, SensorFactory.create_motion_sensor),
+        pytest.param(
+            GENERIC_DOOR_SENSOR, SensorFactory.create_door_sensor, True, id="door"
+        ),
+        pytest.param(
+            GENERIC_MOTION_SENSOR,
+            SensorFactory.create_motion_sensor,
+            False,
+            id="motion",
+        ),
     ],
 )
 async def test_allow_open_sensor_open_on_startup_while_armed_triggers(
@@ -921,12 +943,15 @@ async def test_allow_open_sensor_open_on_startup_while_armed_triggers(
     enable_custom_integrations: Any,
     entity_id: str,
     create_sensor: Any,
+    at_once: bool,
 ) -> None:
-    """Test that an allow_open sensor open on startup triggers the alarm.
+    """Test that an allow_open sensor open on startup triggers, motion once it clears.
 
     Scenario: Door or motion sensor with allow_open=True is open when integration starts
     with alarm in armed state.
-    Expected: Alarm triggers (allow_open only applies while arming).
+    Expected: A door triggers (allow_open only applies while arming). A motion
+    sensor detecting as Alarmo starts is ignored until it clears, as at arming,
+    then triggers.
     """
     area = AreaFactory.create_area(area_id="area_1", name="Test Area 1")
     sensor_config = create_sensor(
@@ -963,6 +988,11 @@ async def test_allow_open_sensor_open_on_startup_while_armed_triggers(
 
         # Give the startup evaluation time to process
         await advance_time(hass, 2)
+
+        if not at_once:
+            # Motion detecting as Alarmo starts waits until it clears
+            assert_alarm_state(hass, ALARM_ENTITY, "armed_away")
+            await _clears_and_detects_again(hass, entity_id)
 
         # Alarm should trigger (allow_open does not apply once armed)
         assert_alarm_state(hass, ALARM_ENTITY, "triggered")
@@ -1050,3 +1080,10 @@ async def test_allow_open_sensor_closed_on_startup_stays_armed(
         await hass.async_block_till_done()
         assert_alarm_state(hass, ALARM_ENTITY, "disarmed")
         await cleanup_timers(hass)
+
+
+async def _clears_and_detects_again(hass: Any, entity_id: str) -> None:
+    for state in ("off", "on"):
+        hass.states.async_set(entity_id, state)
+        await hass.async_block_till_done()
+    await advance_time(hass, 1)
