@@ -196,10 +196,20 @@ OR to run a single test in a file:
 | `test_sensor_group_on_startup_meets_threshold` | Sensor group on startup meets threshold and triggers alarm |
 | `test_sensor_group_on_startup_below_threshold` | Sensor group on startup below threshold does not trigger alarm |
 | `test_sensor_closed_on_startup_no_trigger` | Closed sensor on startup does not trigger alarm |
-| `test_sensor_unknown_to_open_with_allow_open_while_armed_triggers` | allow_open sensor going unknown to open while armed triggers alarm |
+| `test_sensor_unknown_to_open_with_allow_open_while_armed_triggers` | allow_open door going unknown to open while armed triggers alarm; a motion sensor first known detecting as Alarmo starts triggers once it clears and detects again |
 | `test_sensor_unknown_to_open_with_allow_open_while_arming_is_ignored` | allow_open sensor going unknown to open while arming does not fail arming |
 | `test_sensor_unknown_to_open_with_allow_open_while_pending_triggers` | allow_open sensor going unknown to open while pending triggers alarm |
-| `test_allow_open_sensor_open_on_startup_while_armed_triggers` | allow_open sensor open on startup while armed triggers alarm |
+| `test_allow_open_sensor_open_on_startup_while_armed_triggers` | allow_open door open on startup while armed triggers alarm; a motion sensor detecting on startup triggers once it clears and detects again |
+
+### **allow_open as Alarmo Starts** (`test_allow_open_at_start.py`)
+
+| Test Function | Feature Tested |
+|---------------|----------------|
+| `test_a_motion_sensor_detecting_as_alarmo_starts_triggers_once_it_clears` | A motion sensor detecting as Alarmo starts armed, at a restart or a reload, is ignored until it clears, then triggers |
+| `test_a_motion_sensor_first_known_detecting_as_alarmo_starts_waits` | A motion sensor whose first state after a restart, from unknown or unavailable, is detecting waits until it clears |
+| `test_a_door_open_as_alarmo_starts_still_triggers` | A door with allow_open open as Alarmo starts armed, at a restart or a reload, triggers |
+| `test_a_motion_sensor_rejoining_after_the_start_triggers` | A motion sensor known at the start that drops out and comes back detecting triggers |
+| `test_a_motion_sensor_first_known_after_the_start_window_triggers` | A motion sensor unknown until the start window ends triggers when it detects |
 
 ### **Not Covered:**
 

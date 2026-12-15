@@ -1,4 +1,4 @@
-# Modified by Minordomo, 2026: allow_open applies only while arming; force bypasses only what was not ready at the request
+# Modified by Minordomo, 2026: allow_open applies only while arming, and to a motion sensor detecting as Alarmo starts; force bypasses only what was not ready at the request
 """Sensor handling for Alarmo integration."""
 
 import logging
@@ -24,6 +24,7 @@ from homeassistant.const import (
     EVENT_HOMEASSISTANT_STARTED,
 )
 from homeassistant.helpers.event import (
+    async_call_later,
     async_track_point_in_time,
     async_track_state_change_event,
 )
@@ -126,6 +127,24 @@ def sensor_state_allowed(state, sensor_config, alarm_state):  # noqa: PLR0911
         return True
 
 
+START_WINDOW = 60
+# seconds after Alarmo's start that a sensor's first known state still counts as
+#   its state at start: devices over MQTT report after Home Assistant has started
+
+
+def detecting_as_alarmo_starts(state, sensor_config):
+    """Return whether a motion sensor with allow_open detects as Alarmo starts.
+
+    It is ignored until it clears, as at arming: a fan or a pet may keep a
+    presence sensor on, and Alarmo starting with the alarm armed is no intrusion.
+    """
+    return (
+        sensor_config[ATTR_ALLOW_OPEN]
+        and sensor_config["type"] == SENSOR_TYPE_MOTION
+        and state == STATE_OPEN
+    )
+
+
 class SensorHandler:
     """Class to handle sensors for Alarmo."""
 
@@ -145,6 +164,10 @@ class SensorHandler:
         self._group_events = {}
         self._startup_complete = False
         self._unavailable_state_mem = {}
+        self._starting = True
+        self._known = set()
+        # the sensors that had a state other than unknown or unavailable
+        #   since Alarmo started
 
         @callback
         def async_update_sensor_config():
@@ -177,6 +200,15 @@ class SensorHandler:
             )
             # Do the initial sensor setup now that HA is running
             self._async_update_sensor_config()
+            self._known = {
+                entity
+                for entity in self._config
+                if parse_sensor_state(hass.states.get(entity))
+                not in (STATE_UNKNOWN, STATE_UNAVAILABLE)
+            }
+            self._subscriptions.append(
+                async_call_later(hass, START_WINDOW, self._async_end_start)
+            )
 
             # Evaluate initial sensor states for all areas on startup
             for area_id in self.hass.data[const.DOMAIN]["areas"].keys():
@@ -198,6 +230,28 @@ class SensorHandler:
             hass.loop.call_soon_threadsafe(_setup_sensor_listeners)
         else:
             hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, handle_startup)
+
+    @callback
+    def _async_end_start(self, _now):
+        """End Alarmo's start: a sensor first known from now on is live."""
+        self._starting = False
+
+    def _first_known_detecting(self, entity, new_state, sensor_config):
+        """Return whether a sensor's first known state since Alarmo started detects.
+
+        Only while Alarmo starts and with the alarm armed. The sensor is known from
+        its first state on, so one that drops out and comes back later, as a Zigbee
+        sensor rejoining, is live.
+        """
+        if entity in self._known or new_state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+            return False
+        self._known.add(entity)
+        alarm_state = self.hass.data[const.DOMAIN]["areas"][sensor_config["area"]].state
+        return (
+            self._starting
+            and alarm_state in const.ARM_MODES
+            and detecting_as_alarmo_starts(new_state, sensor_config)
+        )
 
     def __del__(self):
         """Prepare for removal."""
@@ -405,12 +459,17 @@ class SensorHandler:
         return None
 
     @callback
-    def async_sensor_state_changed(self, event):  # noqa: PLR0912
+    def async_sensor_state_changed(self, event):  # noqa: PLR0911, PLR0912
         """Callback fired when a sensor state has changed."""
         entity = event.data["entity_id"]
         old_state = parse_sensor_state(event.data["old_state"])
         new_state = parse_sensor_state(event.data["new_state"])
         sensor_config = self._config[entity]
+        if self._first_known_detecting(entity, new_state, sensor_config):
+            # ignored until it clears, as at arming
+            _LOGGER.debug("Sensor %s detects as Alarmo starts", entity)
+            self.update_ready_to_arm_status(sensor_config["area"])
+            return
         if old_state == STATE_UNKNOWN:
             alarm_state = self.hass.data[const.DOMAIN]["areas"][
                 sensor_config["area"]
@@ -793,6 +852,10 @@ class SensorHandler:
 
             if sensor_state == STATE_UNKNOWN:
                 # Skip unknown sensors - they'll be handled when they become known
+                continue
+
+            if detecting_as_alarmo_starts(sensor_state, sensor_config):
+                # ignored until it clears, as at arming
                 continue
 
             # Check if sensor state is allowed in current alarm state
