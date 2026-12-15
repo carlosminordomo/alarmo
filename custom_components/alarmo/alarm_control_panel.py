@@ -1,4 +1,4 @@
-# Modified by Minordomo, 2026: wrong codes held back per user; allow_open and force apply only to the arming requested
+# Modified by Minordomo, 2026: wrong codes held back per user; allow_open and force apply only to the arming requested; an arming cut by a restart keeps its prior mode and force
 """Initialization of Alarmo alarm_control_panel platform."""
 
 import logging
@@ -30,7 +30,7 @@ from homeassistant.helpers.dispatcher import (
     async_dispatcher_send,
     async_dispatcher_connect,
 )
-from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.helpers.restore_state import RestoreEntity, RestoredExtraData
 from homeassistant.components.alarm_control_panel import (
     DOMAIN as PLATFORM,
 )
@@ -823,6 +823,24 @@ class AlarmoAreaEntity(AlarmoBaseEntity):
                 next_state = self.arm_mode
         return next_state
 
+    @property
+    def extra_restore_state_data(self) -> RestoredExtraData:
+        """Keep an arming's prior state and force for a restart."""
+        return RestoredExtraData(
+            {"revert_state": self._revert_state, "force": self._bypass_open_sensors}
+        )
+
+    async def _async_restore_arming(self):
+        """Take back the prior state and force of an arming cut by a restart."""
+        extra = await self.async_get_last_extra_data()
+        if not extra:
+            return
+        data = extra.as_dict()
+        self._revert_state = data.get("revert_state")
+        force = data.get("force")
+        # only the list taken at the request: force never covers more after a restart
+        self._bypass_open_sensors = force if isinstance(force, list) else False
+
     async def async_added_to_hass(self):
         """Connect to dispatcher listening for entity data notifications."""
         await super().async_added_to_hass()
@@ -852,6 +870,7 @@ class AlarmoAreaEntity(AlarmoBaseEntity):
                 initial_state,
             )
             if initial_state == AlarmControlPanelState.ARMING:
+                await self._async_restore_arming()
                 self.async_arm(self.arm_mode)
             elif initial_state == AlarmControlPanelState.PENDING:
                 self.async_trigger()
@@ -914,7 +933,7 @@ class AlarmoAreaEntity(AlarmoBaseEntity):
         command = self._arm_mode.replace("armed", "arm")
 
         if self._state == AlarmControlPanelState.ARMING and not self._revert_state:
-            # arming resumed after a restart does not know its prior state
+            # an arming resumed after a restart with no prior state recorded
             self._revert_state = AlarmControlPanelState.DISARMED
 
         if self._state != self._revert_state and self._revert_state:
@@ -1030,8 +1049,9 @@ class AlarmoAreaEntity(AlarmoBaseEntity):
                     exit_delay,
                 )
 
-                if self._bypass_open_sensors:
-                    # force covers only the sensors not ready at the request
+                if self._bypass_open_sensors is True:
+                    # force covers only the sensors not ready at the request;
+                    #   an arming resumed after a restart keeps that list
                     self._bypass_open_sensors = self.hass.data[const.DOMAIN][
                         "sensor_handler"
                     ].sensors_to_force_bypass(self.area_id, arm_mode)
